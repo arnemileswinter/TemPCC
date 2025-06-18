@@ -21,6 +21,7 @@
 
 #include "src/pcrenderer/tempcc/TemPCCRendererKernels.h"
 #include "src/pcrenderer/tempcc/TemPCCRendererThrust.h"
+#include "util/AsyncLogger.h"
 
 using std::chrono::high_resolution_clock;
 using std::chrono::duration_cast;
@@ -254,13 +255,13 @@ void TemPCCRenderer::trainingPass(float timestamp){
             loss.backward();
             optimizer->step();
 
-            if(i + 1 == batches){
-                lastLoss = loss.item<float>();
-            }
+            lastLoss = loss.item<float>();
+            std::stringstream ss;
+            ss << std::time(0) << "," << timestamp << "," << i << "," << batches << "," << learningRate << "," << scheduledSampling << "," << lastLoss;
+            AsyncLogger::getInstance().log(ss.str());
         }
     }
 
-    std::cerr << "" << std::time(0) << "," << timestamp << "," << validTrainingNum << "," << batches << "," << learningRate << "," << scheduledSampling << "," << lastLoss << std::endl;
     //nativeModule.saveNet();
 
     if(allowedTrainingDivergence > 0.2f)
@@ -707,9 +708,10 @@ void TemPCCRenderer::drawDebugVectors(Mat4f& projection, Mat4f& view){
 
     // Spatial Debug Data
     {
-        for(int i=0; i < NN_SPATIAL_INPUT_SIZE / 2; ++i){
-            float3 spatialPosF3 = debugInputSpatialBuffer[i*2];
-            float3 spatialFlowF3 = debugInputSpatialBuffer[i*2+1];
+        int spatialTokens = NN_SPATIAL_INPUT_SIZE / 3; // position, flow, color per token
+        for(int i=0; i < spatialTokens; ++i){
+            float3 spatialPosF3  = debugInputSpatialBuffer[i*3];
+            float3 spatialFlowF3 = debugInputSpatialBuffer[i*3 + 1];
 
             Vec4f spatialPosWS = camModel * Vec4f(1 - spatialPosF3.x, 1 - spatialPosF3.y, 1 - spatialPosF3.z, 0);
             Vec4f spatialFlowWS = camModel * Vec4f(spatialFlowF3.x / 100, spatialFlowF3.y / 100, spatialFlowF3.z / 100, 0);

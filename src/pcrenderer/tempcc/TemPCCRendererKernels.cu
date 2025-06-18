@@ -644,8 +644,11 @@ namespace cuda_tempcc {
                         int pX = max(0, min(639, prj.x + int(offset.x * 14)));
                         int pY = max(0, min(575, prj.y + int(offset.y * 14)));
 
-                        float3& samplePos = pointNNSpatialInput[spatialStartId + sID * 2];
-                        float3& sampleFlow = pointNNSpatialInput[spatialStartId + sID * 2 + 1];
+                        // Each spatial sample now stores position, flow and color (in this order)
+                        int baseIndex = spatialStartId + sID * 3;
+                        float3& samplePos   = pointNNSpatialInput[baseIndex];
+                        float3& sampleFlow  = pointNNSpatialInput[baseIndex + 1];
+                        float3& sampleColor = pointNNSpatialInput[baseIndex + 2];
 
                         APoint& camP = camOrderedPoints[pY * 640 + pX + 368640 * camID];
                         float4 relCamPosWS = {camP.position.x - point.position.x, camP.position.y - point.position.y, camP.position.z - point.position.z, 0};
@@ -658,13 +661,16 @@ namespace cuda_tempcc {
                         if(isnan(relCamPosCS.x) || isnan(relCamPosCS.y) || isnan(relCamPosCS.z) || isnan(relCamPosCS.w) ||
                             isnan(relCamFlowCS.x) || isnan(relCamFlowCS.y) || isnan(relCamFlowCS.z) || isnan(relCamFlowCS.w) ||
                             sqrt(relCamPosCS.x*relCamPosCS.x + relCamPosCS.y*relCamPosCS.y + relCamPosCS.z*relCamPosCS.z) > 1){
-                            samplePos = {1,1,1};
-                            sampleFlow = {0,0,0};
+                            samplePos   = {1,1,1};
+                            sampleFlow  = {0,0,0};
+                            sampleColor = {0,0,0};
                         } else {
                             clampXYZ(relCamPosCS);
                             clampXYZ(relCamFlowCS);
-                            samplePos = {1-relCamPosCS.x, 1-relCamPosCS.y, 1-relCamPosCS.z};
-                            sampleFlow = {relCamFlowCS.x, relCamFlowCS.y, relCamFlowCS.z};
+                            samplePos   = {1-relCamPosCS.x, 1-relCamPosCS.y, 1-relCamPosCS.z};
+                            sampleFlow  = {relCamFlowCS.x, relCamFlowCS.y, relCamFlowCS.z};
+                            // Normalize color to [0,1]
+                            sampleColor = {camP.color.x / 255.0f, camP.color.y / 255.0f, camP.color.z / 255.0f};
                             meanDist += Vec4Length(relCamPosWS);
                             ++meanDistCount;
                         }

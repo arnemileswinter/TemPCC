@@ -45,8 +45,8 @@ struct TinyFlowNet : torch::nn::Module {
     bool attention_enabled = false;
 
     TinyFlowNet()
-        : spatial_att(std::make_shared<ScaledDotProductAttention>(6,6))
-        , spatial_fc1(torch::nn::Linear(588, 588))
+        : spatial_att(std::make_shared<ScaledDotProductAttention>(9,9))
+        , spatial_fc1(torch::nn::Linear(882, 588))
         , spatial_fc2(torch::nn::Linear(588, 384))
         , temporal_layer(torch::nn::GRU(torch::nn::GRUOptions(4, 32).batch_first(true)))
         , temporal_fc1(torch::nn::Linear(32, 128))

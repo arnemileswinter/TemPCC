@@ -84,6 +84,7 @@ set(DEFAULT_HEADERS
     src/util/OrganizedPointCloud.h
     src/util/Semaphore.h
     src/util/TimeMeasurement.h
+    src/util/AsyncLogger.h
 
     # GL stuff
     src/util/gl/Shader.h
@@ -155,6 +156,9 @@ set(DEFAULT_SOURCES
 
     # Organized point cloud
     src/util/OrganizedPointCloud.cpp
+
+    # Logger
+    src/util/AsyncLogger.cpp
 
     # Libtorch Source:
     src/pcrenderer/tempcc/TemPCCRenderer.cpp

@@ -60,8 +60,9 @@
 #include <imfilebrowser.h>
 
 #include <chrono>
-using namespace std::chrono;
-
+#include <ctime>
+#include <iomanip>
+#include "src/util/AsyncLogger.h"
 
 #define IMGUI_HEADCOL ImVec4(0.2f, 0.4f, 0.2f, 1.f)
 #define IMGUI_HEADCOL_HOVER ImVec4(0.25f, 0.5f, 0.25f, 1.f)
@@ -87,6 +88,14 @@ using namespace std::chrono;
  */
 int main(int argc, char** argv)
 {
+    auto now = std::chrono::system_clock::now();
+    auto in_time_t = std::chrono::system_clock::to_time_t(now);
+    std::stringstream ss;
+    ss << "training_log_" << std::put_time(std::localtime(&in_time_t), "%Y%m%d_%H%M%S") << ".csv";
+
+    AsyncLogger::getInstance().setLogFile(ss.str());
+    AsyncLogger::getInstance().log("time,timestamp,batch,total_batches,learning_rate,scheduled_sampling,loss");
+
     // Setup window:
     glfwSetErrorCallback([](int error, const char* description) {
         fprintf(stderr, "Glfw Error %d: %s\n", error, description);

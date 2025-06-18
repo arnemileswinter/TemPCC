@@ -1,0 +1,98 @@
+# Build directories
+build/
+Debug/
+Release/
+RelWithDebInfo/
+MinSizeRel/
+x64/
+Win32/
+.vs/
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+CMakeUserPresets.json
+CTestTestfile.cmake
+_deps
+
+# Visual Studio
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.opensdf
+*.sdf
+*.cachefile
+*.VC.db
+*.VC.VC.opendb
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Build outputs
+*.exe
+*.lib
+*.dll
+*.pdb
+*.ilk
+*.exp
+*.idb
+*.log
+*.tlog
+*.recipe
+*.manifest
+*.res
+*.cache
+*.obj
+*.o
+*.a
+*.so
+*.dylib
+*.lastbuildstate
+
+# CUDA
+*.cubin
+*.cu.deps
+*.ptx
+*.fatbin
+
+# Temporary files
+*.tmp
+*.temp
+*~
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+*.code-workspace
+.idea/
+*.iml
+
+# ImGui
+imgui.ini
+
+# Large model/data files
+*.pt
+*.pth
+*.onnx
+*.csv
+data/net/*.pt
+
+# Logs
+*.log
+
+# CMake project-specific
+TemPCC.dir/
+ALL_BUILD.vcxproj*
+ZERO_CHECK.vcxproj*
+detect_cuda_compute_capabilities.cu
+detect_cuda_version.cc
+
+# Libraries (as originally specified)
+lib/

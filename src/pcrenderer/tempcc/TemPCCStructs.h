@@ -3,7 +3,7 @@
 #pragma once
 #include <iostream>
 
-#define NN_SPATIAL_INPUT_SIZE 98
+#define NN_SPATIAL_INPUT_SIZE 147
 #define NN_TEMPORAL_INPUT_SIZE 30
 
 #define PIXELS_PER_CAM 368640
