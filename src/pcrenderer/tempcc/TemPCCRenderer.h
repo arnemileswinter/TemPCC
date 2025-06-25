@@ -251,11 +251,20 @@ public:
      */
     void storeTrainingData(std::vector<std::shared_ptr<OrganizedPointCloud>>& pointClouds);
 
-    std::map<std::string, float> getTimings(){
-        return timer.getTimeMeasuresInMilliSec();
-    }
-
+    /**
+     *
+     */
     void evaluate();
+
+    /**
+     * Log validation results using AsyncLogger
+     */
+    void logValidationResults(const EvalFrame& frame, const std::vector<EvalAPoint>& points);
+
+    /**
+     * Get timing measurements
+     */
+    std::map<std::string, float> getTimings();
 
     Vec4f lastCamPos;
 };

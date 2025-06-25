@@ -7,10 +7,12 @@
 #include <thread>
 #include <fstream>
 #include <sstream>
+#include <memory>
 
 class AsyncLogger {
 public:
     static AsyncLogger& getInstance();
+    static AsyncLogger& getValidationInstance();
     void log(const std::string& message);
     void setLogFile(const std::string& filePath);
 

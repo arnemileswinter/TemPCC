@@ -88,13 +88,27 @@
  */
 int main(int argc, char** argv)
 {
+    // Parse command line arguments for session name
+    std::string sessionName = "default";
+    if (argc > 1) {
+        sessionName = std::string(argv[1]);
+    }
+
     auto now = std::chrono::system_clock::now();
     auto in_time_t = std::chrono::system_clock::to_time_t(now);
-    std::stringstream ss;
-    ss << "training_log_" << std::put_time(std::localtime(&in_time_t), "%Y%m%d_%H%M%S") << ".csv";
+    std::stringstream trainingLogName, validationLogName;
+    trainingLogName << "training_log_" << sessionName << "_" << std::put_time(std::localtime(&in_time_t), "%Y%m%d_%H%M%S") << ".csv";
+    validationLogName << "validation_log_" << sessionName << "_" << std::put_time(std::localtime(&in_time_t), "%Y%m%d_%H%M%S") << ".csv";
 
-    AsyncLogger::getInstance().setLogFile(ss.str());
+    // Setup training logger
+    std::cout << "Setting up training logger: " << trainingLogName.str() << std::endl;
+    AsyncLogger::getInstance().setLogFile(trainingLogName.str());
     AsyncLogger::getInstance().log("time,timestamp,batch,total_batches,learning_rate,scheduled_sampling,loss");
+    
+    // Setup validation logger  
+    std::cout << "Setting up validation logger: " << validationLogName.str() << std::endl;
+    AsyncLogger::getValidationInstance().setLogFile(validationLogName.str());
+    AsyncLogger::getValidationInstance().log("frameId,groundTruthPoints,camPoints,totalPoints,seenGroundTruthSamples,totalGroundTruthSamples,avgPredictedFlowLength,avgGroundTruthFlowLength,avgFlowError,avgPositionalDivergence,avgGroundTruthPathLength");
 
     // Setup window:
     glfwSetErrorCallback([](int error, const char* description) {
@@ -484,6 +498,11 @@ int main(int argc, char** argv)
 
                         if(ImGui::CollapsingHeader("Training", ImGuiTreeNodeFlags_DefaultOpen)){
                             ImGui::Checkbox("Should Train", &tempccRenderer->shouldTrain);
+                            ImGui::SameLine();
+                            if (ImGui::Checkbox("Should Validate", &tempccRenderer->shouldEvaluate)) {
+                                // When validation is enabled, disable rendering for performance
+                                tempccRenderer->shouldRender = !tempccRenderer->shouldEvaluate;
+                            }
                             ImGui::Separator();
                             ImGui::Text("");
                             ImGui::Separator();

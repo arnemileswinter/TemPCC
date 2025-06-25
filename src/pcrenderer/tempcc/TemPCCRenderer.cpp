@@ -258,6 +258,7 @@ void TemPCCRenderer::trainingPass(float timestamp){
             lastLoss = loss.item<float>();
             std::stringstream ss;
             ss << std::time(0) << "," << timestamp << "," << i << "," << batches << "," << learningRate << "," << scheduledSampling << "," << lastLoss;
+            std::cout << "TemPCCRenderer: Training - logging loss: " << lastLoss << std::endl;
             AsyncLogger::getInstance().log(ss.str());
         }
     }
@@ -556,6 +557,7 @@ void TemPCCRenderer::integratePointClouds(std::vector<std::shared_ptr<OrganizedP
     }
     timer.endTimeMeasure("Sort Points");
 
+    std::cout << "TemPCCRenderer: shouldEvaluate=" << shouldEvaluate << ", currentFrameID=" << currentFrameID << std::endl;
     if(shouldEvaluate && currentFrameID >= 29){
         if(!evalInitializationDone){
             loadNet();
@@ -639,6 +641,12 @@ void TemPCCRenderer::integratePointClouds(std::vector<std::shared_ptr<OrganizedP
             evalFrames.push_back(frameEval);
 
             std::cout << "EvalPoints: " << evalAPoints.size() << " | evalFrames: " << evalFrames.size() << std::endl;
+
+            // Log validation data using AsyncLogger
+            if (evalFrames.size() > 0) {
+                std::cout << "TemPCCRenderer: Validation - logging frame " << frameEval.frameId << " with " << evalAPoints.size() << " points" << std::endl;
+                logValidationResults(frameEval, evalAPoints);
+            }
 
             if(pointClouds[0]->timestamp > 29.66667 && !previousExceededEnd){
                 std::ofstream pointsFile("evalPoints.csv");
@@ -900,3 +908,55 @@ void TemPCCRenderer::render(Mat4f projection, Mat4f view){
         glDrawArrays(GL_POINTS, 0, Data::instance->groundTruthSampleCount);
     }
 };
+
+void TemPCCRenderer::logValidationResults(const EvalFrame& frame, const std::vector<EvalAPoint>& points) {
+    // Calculate aggregated statistics from the validation points
+    if (points.empty()) return;
+    
+    double avgPredictedFlowLength = 0.0;
+    double avgGroundTruthFlowLength = 0.0;
+    double avgFlowError = 0.0;
+    double avgPositionalDivergence = 0.0;
+    double avgGroundTruthPathLength = 0.0;
+    
+    int validPointCount = 0;
+    for (const auto& point : points) {
+        if (point.frameId == frame.frameId) {
+            avgPredictedFlowLength += point.predictedFlowLength;
+            avgGroundTruthFlowLength += point.groundTruthFlowLength;
+            avgFlowError += point.flowError;
+            avgPositionalDivergence += point.positionalDivergence;
+            avgGroundTruthPathLength += point.groundTruthPathLength;
+            validPointCount++;
+        }
+    }
+    
+    if (validPointCount > 0) {
+        avgPredictedFlowLength /= validPointCount;
+        avgGroundTruthFlowLength /= validPointCount;
+        avgFlowError /= validPointCount;
+        avgPositionalDivergence /= validPointCount;
+        avgGroundTruthPathLength /= validPointCount;
+    }
+    
+    // Log the aggregated validation results
+    std::stringstream ss;
+    ss << frame.frameId << ","
+       << frame.groundTruthPoints << ","
+       << frame.camPoints << ","
+       << frame.totalPoints << ","
+       << frame.seenGroundTruthSamples << ","
+       << frame.totalGroundTruthSamples << ","
+       << avgPredictedFlowLength << ","
+       << avgGroundTruthFlowLength << ","
+       << avgFlowError << ","
+       << avgPositionalDivergence << ","
+       << avgGroundTruthPathLength;
+    
+    std::cout << "TemPCCRenderer: Validation - sending to logger: " << ss.str() << std::endl;
+    AsyncLogger::getValidationInstance().log(ss.str());
+}
+
+std::map<std::string, float> TemPCCRenderer::getTimings() {
+    return timer.getTimeMeasuresInMilliSec();
+}
