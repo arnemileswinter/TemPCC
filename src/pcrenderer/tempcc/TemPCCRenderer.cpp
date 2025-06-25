@@ -258,7 +258,6 @@ void TemPCCRenderer::trainingPass(float timestamp){
             lastLoss = loss.item<float>();
             std::stringstream ss;
             ss << std::time(0) << "," << timestamp << "," << i << "," << batches << "," << learningRate << "," << scheduledSampling << "," << lastLoss;
-            std::cout << "TemPCCRenderer: Training - logging loss: " << lastLoss << std::endl;
             AsyncLogger::getInstance().log(ss.str());
         }
     }
@@ -557,7 +556,6 @@ void TemPCCRenderer::integratePointClouds(std::vector<std::shared_ptr<OrganizedP
     }
     timer.endTimeMeasure("Sort Points");
 
-    std::cout << "TemPCCRenderer: shouldEvaluate=" << shouldEvaluate << ", currentFrameID=" << currentFrameID << std::endl;
     if(shouldEvaluate && currentFrameID >= 29){
         if(!evalInitializationDone){
             loadNet();
@@ -644,7 +642,6 @@ void TemPCCRenderer::integratePointClouds(std::vector<std::shared_ptr<OrganizedP
 
             // Log validation data using AsyncLogger
             if (evalFrames.size() > 0) {
-                std::cout << "TemPCCRenderer: Validation - logging frame " << frameEval.frameId << " with " << evalAPoints.size() << " points" << std::endl;
                 logValidationResults(frameEval, evalAPoints);
             }
 
@@ -953,7 +950,6 @@ void TemPCCRenderer::logValidationResults(const EvalFrame& frame, const std::vec
        << avgPositionalDivergence << ","
        << avgGroundTruthPathLength;
     
-    std::cout << "TemPCCRenderer: Validation - sending to logger: " << ss.str() << std::endl;
     AsyncLogger::getValidationInstance().log(ss.str());
 }
 

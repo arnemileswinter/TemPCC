@@ -1,4 +1,3 @@
-
 # TemPCC: Completing Temporal Occlusions in Large Dynamic Point Clouds Captured by Multiple RGB-D Cameras
 
 #### Paper (soon) | Video (soon) | Slides (soon) | Supplementary (soon) 
@@ -111,3 +110,39 @@ Please note that TemPCC is a **highly experimental** and actively evolving proje
 ```
 Citing information will follow soon
 ```
+
+## New Features
+
+### Interactive Session Name Prompt
+When you launch the program, you'll be prompted to enter a session name for your log files:
+
+```bash
+./TemPCC.exe
+```
+
+A dialog will appear where you must enter a session name (e.g., `experiment_01`) before the application proceeds. This creates log files with names like:
+- `training_log_experiment_01_20250109_143020.csv`
+- `validation_log_experiment_01_20250109_143020.csv`
+
+The prompt includes a real-time preview of the log file names and ensures you cannot proceed without providing a session name.
+
+### Validation Mode
+The application now includes a built-in validation mode accessible through the ImGui interface:
+
+1. **Validation Toggle**: In the "Training" section, you'll find a "Should Validate" checkbox next to "Should Train"
+2. **Automatic Logging**: When validation is enabled, validation metrics are automatically logged to a separate CSV file using the AsyncLogger
+3. **Performance Optimization**: When validation mode is enabled, rendering is automatically disabled for better performance
+
+### Validation Logging
+The validation logger outputs the following metrics per frame:
+- `frameId`: Current frame number
+- `groundTruthPoints`: Number of points with ground truth data
+- `camPoints`: Number of camera points
+- `totalPoints`: Total number of points
+- `seenGroundTruthSamples`: Number of ground truth samples observed
+- `totalGroundTruthSamples`: Total available ground truth samples
+- `avgPredictedFlowLength`: Average predicted flow magnitude
+- `avgGroundTruthFlowLength`: Average ground truth flow magnitude
+- `avgFlowError`: Average flow prediction error
+- `avgPositionalDivergence`: Average positional divergence from ground truth
+- `avgGroundTruthPathLength`: Average ground truth path length

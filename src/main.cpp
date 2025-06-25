@@ -88,29 +88,7 @@
  */
 int main(int argc, char** argv)
 {
-    // Parse command line arguments for session name
-    std::string sessionName = "default";
-    if (argc > 1) {
-        sessionName = std::string(argv[1]);
-    }
-
-    auto now = std::chrono::system_clock::now();
-    auto in_time_t = std::chrono::system_clock::to_time_t(now);
-    std::stringstream trainingLogName, validationLogName;
-    trainingLogName << "training_log_" << sessionName << "_" << std::put_time(std::localtime(&in_time_t), "%Y%m%d_%H%M%S") << ".csv";
-    validationLogName << "validation_log_" << sessionName << "_" << std::put_time(std::localtime(&in_time_t), "%Y%m%d_%H%M%S") << ".csv";
-
-    // Setup training logger
-    std::cout << "Setting up training logger: " << trainingLogName.str() << std::endl;
-    AsyncLogger::getInstance().setLogFile(trainingLogName.str());
-    AsyncLogger::getInstance().log("time,timestamp,batch,total_batches,learning_rate,scheduled_sampling,loss");
-    
-    // Setup validation logger  
-    std::cout << "Setting up validation logger: " << validationLogName.str() << std::endl;
-    AsyncLogger::getValidationInstance().setLogFile(validationLogName.str());
-    AsyncLogger::getValidationInstance().log("frameId,groundTruthPoints,camPoints,totalPoints,seenGroundTruthSamples,totalGroundTruthSamples,avgPredictedFlowLength,avgGroundTruthFlowLength,avgFlowError,avgPositionalDivergence,avgGroundTruthPathLength");
-
-    // Setup window:
+    // Setup window first - we need it for the session name prompt
     glfwSetErrorCallback([](int error, const char* description) {
         fprintf(stderr, "Glfw Error %d: %s\n", error, description);
     });
@@ -167,6 +145,112 @@ int main(int argc, char** argv)
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
 
+    // Session name prompt variables
+    bool sessionNameSet = false;
+    char sessionNameBuffer[256] = "";
+    std::string sessionName;
+
+    // Show session name prompt until user provides input
+    while (!glfwWindowShouldClose(window) && !sessionNameSet)
+    {
+        glfwPollEvents();
+
+        // Start the Dear ImGui frame
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplGlfw_NewFrame();
+        ImGui::NewFrame();
+
+        // Center the prompt window
+        ImVec2 center = ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f);
+        ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        ImGui::SetNextWindowSize(ImVec2(400, 200), ImGuiCond_Appearing);
+
+        // Create modal-like prompt
+        if (ImGui::Begin("Session Name Required", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize))
+        {
+            ImGui::TextWrapped("Please enter a session name for the log files:");
+            ImGui::Separator();
+            
+            ImGui::Text("Session Name:");
+            ImGui::SetNextItemWidth(-1);
+            bool enterPressed = ImGui::InputText("##SessionName", sessionNameBuffer, sizeof(sessionNameBuffer), ImGuiInputTextFlags_EnterReturnsTrue);
+            
+            ImGui::Separator();
+            
+            // Show preview of what the log files will be named
+            if (strlen(sessionNameBuffer) > 0) {
+                auto now = std::chrono::system_clock::now();
+                auto in_time_t = std::chrono::system_clock::to_time_t(now);
+                std::stringstream preview;
+                preview << "training_log_" << sessionNameBuffer << "_" << std::put_time(std::localtime(&in_time_t), "%Y%m%d_%H%M%S") << ".csv";
+                ImGui::Text("Preview: %s", preview.str().c_str());
+            }
+            
+            ImGui::Separator();
+            
+            // Only enable OK button if user has entered something
+            bool hasInput = strlen(sessionNameBuffer) > 0;
+            if (!hasInput) {
+                ImGui::PushStyleColor(ImGuiCol_Button, IMGUI_BUTTONCOL_DISABLED);
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IMGUI_BUTTONCOL_DISABLED_HOVER);
+                ImGui::PushStyleColor(ImGuiCol_ButtonActive, IMGUI_BUTTONCOL_DISABLED);
+            }
+            
+            bool okClicked = ImGui::Button("OK") && hasInput;
+            
+            if (!hasInput) {
+                ImGui::PopStyleColor(3);
+            }
+            
+            // Set focus to input field initially
+            if (ImGui::IsWindowAppearing()) {
+                ImGui::SetKeyboardFocusHere(-1);
+            }
+            
+            // Accept input on Enter key or OK button
+            if ((enterPressed || okClicked) && hasInput) {
+                sessionName = std::string(sessionNameBuffer);
+                sessionNameSet = true;
+            }
+        }
+        ImGui::End();
+
+        // Rendering
+        glClearColor(0.45f, 0.55f, 0.60f, 1.00f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        ImGui::Render();
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+
+        glfwSwapBuffers(window);
+    }
+
+    // If window was closed before session name was set, exit
+    if (glfwWindowShouldClose(window)) {
+        // Cleanup
+        ImGui_ImplOpenGL3_Shutdown();
+        ImGui_ImplGlfw_Shutdown();
+        ImGui::DestroyContext();
+        glfwTerminate();
+        return 0;
+    }
+
+    // Now set up loggers with the provided session name
+    auto now = std::chrono::system_clock::now();
+    auto in_time_t = std::chrono::system_clock::to_time_t(now);
+    std::stringstream trainingLogName, validationLogName;
+    trainingLogName << "training_log_" << sessionName << "_" << std::put_time(std::localtime(&in_time_t), "%Y%m%d_%H%M%S") << ".csv";
+    validationLogName << "validation_log_" << sessionName << "_" << std::put_time(std::localtime(&in_time_t), "%Y%m%d_%H%M%S") << ".csv";
+
+    // Setup training logger
+    AsyncLogger::getInstance().setLogFile(trainingLogName.str());
+    AsyncLogger::getInstance().log("time,timestamp,batch,total_batches,learning_rate,scheduled_sampling,loss");
+    
+    // Setup validation logger  
+    AsyncLogger::getValidationInstance().setLogFile(validationLogName.str());
+    AsyncLogger::getValidationInstance().log("frameId,groundTruthPoints,camPoints,totalPoints,seenGroundTruthSamples,totalGroundTruthSamples,avgPredictedFlowLength,avgGroundTruthFlowLength,avgFlowError,avgPositionalDivergence,avgGroundTruthPathLength");
+
+    // Continue with main application setup after session name is set
+    
     // Enable depth test:
     glEnable(GL_DEPTH_TEST);
 
