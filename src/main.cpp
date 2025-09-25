@@ -596,6 +596,7 @@ int main(int argc, char** argv)
                             tempccRenderer->learningRate = std::pow(10, -learningRate);
                             ImGui::SliderFloat("Scheduled Sampl.", &tempccRenderer->scheduledSampling, 0, 1);
                             ImGui::SliderFloat("Allowed Div.:", &tempccRenderer->allowedTrainingDivergence, 0, 1);
+                            ImGui::SliderFloat("Intensity Noise StdDev", &Data::instance->TemPCC_IntensityNoiseStdDev, 0.0f, 0.2f, "%.3f");
                             ImGui::Separator();
                             ImGui::Text("ValidTrainingNum: \t %u", tempccRenderer->validTrainingNum);
                             ImGui::Text("Training Offset: \t %u", tempccRenderer->currentTrainingOffset);

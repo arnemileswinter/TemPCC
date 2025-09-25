@@ -81,24 +81,25 @@ TemPCCRenderer::TemPCCRenderer(unsigned int flowRows)
     cuda_tempcc::cudaSetupRandStates(numBlocks, threadsPerBlock, randStates, time(0));
     cuda_tempcc::cudaSetupAPoints(numBlocks, threadsPerBlock, gpuPoints, MaxPointNum);
 
-    debugInputSpatialBuffer = new float3[NN_SPATIAL_INPUT_SIZE];
+    debugInputSpatialBuffer = new float[NN_SPATIAL_INPUT_SIZE];
     debugInputTemporalBuffer = new float4[NN_TEMPORAL_INPUT_SIZE];
 
     std::cout << "    Debug Arrays created" << std::endl;
 
     // Neural Net samples:
     cudaMalloc(&pointNNTemporalInput, MaxPointNum * NN_TEMPORAL_INPUT_SIZE * sizeof(float4) * ACTIVE_CAMS);
-    cudaMalloc(&pointNNSpatialInput, MaxPointNum * NN_SPATIAL_INPUT_SIZE * sizeof(float3) * ACTIVE_CAMS);
+    // Allocate for flat 7D spatial tokens: NN_SPATIAL_INPUT_SIZE now contains total float count
+    cudaMalloc(&pointNNSpatialInput, MaxPointNum * NN_SPATIAL_INPUT_SIZE * sizeof(float) * ACTIVE_CAMS);
     cudaMalloc(&pointNNOutput, MaxPointNum * sizeof(float4) * ACTIVE_CAMS);
 
     int TrainingPointNum = Data::instance->TemPCC_TrainingPointNum;
     cudaMalloc(&trainingNNTemporalInput, TrainingPointNum * NN_TEMPORAL_INPUT_SIZE * ACTIVE_CAMS * sizeof(float4));
-    cudaMalloc(&trainingNNSpatialInput, TrainingPointNum * NN_SPATIAL_INPUT_SIZE * ACTIVE_CAMS * sizeof(float3));
+    cudaMalloc(&trainingNNSpatialInput, TrainingPointNum * NN_SPATIAL_INPUT_SIZE * ACTIVE_CAMS * sizeof(float));
     cudaMalloc(&trainingNNGroundTruth, TrainingPointNum * ACTIVE_CAMS * sizeof(float4));
     cudaMalloc(&trainingShuffledIndices, TrainingPointNum * sizeof(int));
 
     cudaMemset(trainingNNTemporalInput, 0, TrainingPointNum * ACTIVE_CAMS * NN_TEMPORAL_INPUT_SIZE * sizeof(float4));
-    cudaMemset(trainingNNSpatialInput, 0, TrainingPointNum * ACTIVE_CAMS * NN_SPATIAL_INPUT_SIZE * sizeof(float3));
+    cudaMemset(trainingNNSpatialInput, 0, TrainingPointNum * ACTIVE_CAMS * NN_SPATIAL_INPUT_SIZE * sizeof(float));
     cudaMemset(trainingNNGroundTruth, 0, TrainingPointNum * ACTIVE_CAMS * sizeof(float4));
 
     std::vector<int> indices(TrainingPointNum);
@@ -207,7 +208,8 @@ void TemPCCRenderer::inferencePass(int validPointsNum){
 
     for(int i=0; i < splitNum; ++i){
         torch::Tensor temporalInput = torch::from_blob(pointNNTemporalInput + (pointsPerBatch * i * NN_TEMPORAL_INPUT_SIZE), {pointsPerBatch, NN_TEMPORAL_INPUT_SIZE, 4}, noop_deleter, torch::TensorOptions().device(torch::kCUDA));
-        torch::Tensor spatialInput = torch::from_blob(pointNNSpatialInput + (pointsPerBatch * i * NN_SPATIAL_INPUT_SIZE), {pointsPerBatch, NN_SPATIAL_INPUT_SIZE * 3}, noop_deleter, torch::TensorOptions().device(torch::kCUDA));
+        // Spatial input: flat array of 7D tokens, NN_SPATIAL_INPUT_SIZE = 343 floats total
+        torch::Tensor spatialInput = torch::from_blob(pointNNSpatialInput + (pointsPerBatch * i * NN_SPATIAL_INPUT_SIZE), {pointsPerBatch, NN_SPATIAL_INPUT_SIZE}, noop_deleter, torch::TensorOptions().device(torch::kCUDA));
 
         // Ausgabe vorhersagen
         try {
@@ -244,7 +246,7 @@ void TemPCCRenderer::trainingPass(float timestamp){
     for(int epoch = 0; epoch < 1; ++epoch) {
         for(int i=0; i < batches; ++i){
             torch::Tensor temporalInput = torch::from_blob(trainingNNTemporalInput + (batchSize * i * NN_TEMPORAL_INPUT_SIZE), {batchSize, NN_TEMPORAL_INPUT_SIZE, 4}, noop_deleter, torch::TensorOptions().device(torch::kCUDA));
-            torch::Tensor spatialInput = torch::from_blob(trainingNNSpatialInput + (batchSize * i * NN_SPATIAL_INPUT_SIZE), {batchSize, NN_SPATIAL_INPUT_SIZE * 3}, noop_deleter, torch::TensorOptions().device(torch::kCUDA));
+            torch::Tensor spatialInput = torch::from_blob(trainingNNSpatialInput + (batchSize * i * NN_SPATIAL_INPUT_SIZE), {batchSize, NN_SPATIAL_INPUT_SIZE}, noop_deleter, torch::TensorOptions().device(torch::kCUDA));
             torch::Tensor groundTruth = torch::from_blob(trainingNNGroundTruth + (batchSize * i), {batchSize, 4}, noop_deleter, torch::TensorOptions().device(torch::kCUDA));
 
             optimizer->zero_grad();
@@ -414,7 +416,7 @@ void TemPCCRenderer::integratePointClouds(std::vector<std::shared_ptr<OrganizedP
         int threadsPerBlock = 256;
         int numBlocks = (validPointsNum + threadsPerBlock - 1) / threadsPerBlock;
 
-        cuda_tempcc::cudaMainPassKernelPartA(numBlocks, threadsPerBlock, gpuPoints, gpuTemporalFlows, convertedCamPoints, pointNNTemporalInput, pointNNSpatialInput, pointNNOutput, nullptr, Data::instance->gpuGroundTruthPoints + (currentFrameID * Data::instance->groundTruthSampleCount), Data::instance->groundTruthSampleCount, validPointsNum, randStates, scheduledSampling);
+        cuda_tempcc::cudaMainPassKernelPartA(numBlocks, threadsPerBlock, gpuPoints, gpuTemporalFlows, convertedCamPoints, pointNNTemporalInput, pointNNSpatialInput, pointNNOutput, nullptr, Data::instance->gpuGroundTruthPoints + (currentFrameID * Data::instance->groundTruthSampleCount), Data::instance->groundTruthSampleCount, validPointsNum, randStates, scheduledSampling, shouldTrain, Data::instance->TemPCC_IntensityNoiseStdDev);
         cudaDeviceSynchronize();
 
 
@@ -449,7 +451,7 @@ void TemPCCRenderer::integratePointClouds(std::vector<std::shared_ptr<OrganizedP
         // Debugdraw:
         //if(debugViewOpened){
             // Write out debug training data:
-            cudaMemcpy(debugInputSpatialBuffer, pointNNSpatialInput + (selectedDebugPointID * NN_SPATIAL_INPUT_SIZE), NN_SPATIAL_INPUT_SIZE * sizeof(float3), cudaMemcpyDeviceToHost);
+            cudaMemcpy(debugInputSpatialBuffer, pointNNSpatialInput + (selectedDebugPointID * NN_SPATIAL_INPUT_SIZE), NN_SPATIAL_INPUT_SIZE * sizeof(float), cudaMemcpyDeviceToHost);
             cudaMemcpy(debugInputTemporalBuffer, pointNNTemporalInput + (selectedDebugPointID * NN_TEMPORAL_INPUT_SIZE), NN_TEMPORAL_INPUT_SIZE * sizeof(float4), cudaMemcpyDeviceToHost);
             cudaMemcpy(&debugGroundTruthBuffer, pointNNOutput + selectedDebugPointID, sizeof(float4), cudaMemcpyDeviceToHost);
         //}
@@ -711,15 +713,23 @@ void TemPCCRenderer::drawDebugVectors(Mat4f& projection, Mat4f& view){
         //std::cout << std::endl;
     }
 
-    // Spatial Debug Data
+    // Spatial Debug Data - 7D tokens: [pos.x, pos.y, pos.z, flow.x, flow.y, flow.z, intensity]
     {
-        int spatialTokens = NN_SPATIAL_INPUT_SIZE / 3; // position, flow, color per token
+        int spatialTokens = NN_SPATIAL_INPUT_SIZE / 7; // 7D per token: position(3) + flow(3) + intensity(1)
         for(int i=0; i < spatialTokens; ++i){
-            float3 spatialPosF3  = debugInputSpatialBuffer[i*3];
-            float3 spatialFlowF3 = debugInputSpatialBuffer[i*3 + 1];
+            int baseIdx = i * 7;
+            // Read position (3 floats)
+            float posX = debugInputSpatialBuffer[baseIdx + 0];
+            float posY = debugInputSpatialBuffer[baseIdx + 1];
+            float posZ = debugInputSpatialBuffer[baseIdx + 2];
+            // Read flow (3 floats)
+            float flowX = debugInputSpatialBuffer[baseIdx + 3];
+            float flowY = debugInputSpatialBuffer[baseIdx + 4];
+            float flowZ = debugInputSpatialBuffer[baseIdx + 5];
+            // intensity is at debugInputSpatialBuffer[baseIdx + 6] but not used for debug visualization
 
-            Vec4f spatialPosWS = camModel * Vec4f(1 - spatialPosF3.x, 1 - spatialPosF3.y, 1 - spatialPosF3.z, 0);
-            Vec4f spatialFlowWS = camModel * Vec4f(spatialFlowF3.x / 100, spatialFlowF3.y / 100, spatialFlowF3.z / 100, 0);
+            Vec4f spatialPosWS = camModel * Vec4f(1 - posX, 1 - posY, 1 - posZ, 0);
+            Vec4f spatialFlowWS = camModel * Vec4f(flowX / 100, flowY / 100, flowZ / 100, 0);
 
             Vec4f start = pointPos + spatialPosWS;
             Vec4f end = pointPos + spatialPosWS + spatialFlowWS * 2;

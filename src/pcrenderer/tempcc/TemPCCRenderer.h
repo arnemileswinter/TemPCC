@@ -52,11 +52,12 @@ class TemPCCRenderer : public Renderer {
     float4* gpuTemporalFlows = nullptr;
     unsigned int gpuPointsNum = 0;
 
-    float3* pointNNSpatialInput = nullptr;
+    // Spatial input: flat array of 7D tokens [pos.xyz, flow.xyz, intensity]
+    float* pointNNSpatialInput = nullptr;
     float4* pointNNTemporalInput = nullptr;
     float4* pointNNOutput = nullptr;
 
-    float3* trainingNNSpatialInput = nullptr;
+    float* trainingNNSpatialInput = nullptr;
     float4* trainingNNTemporalInput = nullptr;
     float4* trainingNNGroundTruth = nullptr;
 
@@ -68,7 +69,7 @@ class TemPCCRenderer : public Renderer {
 
     int* trainingShuffledIndices = nullptr;
 
-    float3* debugInputSpatialBuffer = nullptr;
+    float* debugInputSpatialBuffer = nullptr;
     float4* debugInputTemporalBuffer = nullptr;
     float4 debugOutputBuffer1;
     float4 debugOutputBuffer2;

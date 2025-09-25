@@ -192,12 +192,12 @@ namespace cuda_tempcc {
         cuda_tempcc::borderDistanceKernel<<<numBlocks, blockSize>>>(totalResult, gpuPositions, pcWidth, pcHeight, kernelRadius);
     }
 
-    void cudaCopyIntoTraningBuffer(int TrainingPointNum, int numBlocks, int blockSize, float4* pointNNTemporalInput, float3* pointNNSpatialInput, float4* pointNNOutput, float4* trainingNNTemporalInput, float3* trainingNNSpatialInput, float4* trainingNNOutput, int* traningShuffledIndices, curandState* randStates,int startOffset, int stride, int validPointsNum){
+    void cudaCopyIntoTraningBuffer(int TrainingPointNum, int numBlocks, int blockSize, float4* pointNNTemporalInput, float* pointNNSpatialInput, float4* pointNNOutput, float4* trainingNNTemporalInput, float* trainingNNSpatialInput, float4* trainingNNOutput, int* traningShuffledIndices, curandState* randStates,int startOffset, int stride, int validPointsNum){
         cuda_tempcc::copyIntoTraningBuffer<<<numBlocks, blockSize>>>(TrainingPointNum, pointNNTemporalInput, pointNNSpatialInput, pointNNOutput, trainingNNTemporalInput, trainingNNSpatialInput, trainingNNOutput, traningShuffledIndices, randStates, startOffset, stride, validPointsNum);
     }
 
-    void cudaMainPassKernelPartA(int numBlocks, int blockSize, APoint* gpuPoints, float4* gpuTemporalFlows, APoint* camOrderedPoints, float4* pointNNTemporalInput, float3* pointNNSpatialInput, float4* pointNNOutput, int* shuffledIndices, float4* groundTruthPoints, int groundTruthSampleCount, int validPointsNum, curandState* randStates, float scheduledSampling){
-        cuda_tempcc::mainPassKernelPartA<<<numBlocks, blockSize>>>(gpuPoints, gpuTemporalFlows, camOrderedPoints, pointNNTemporalInput, pointNNSpatialInput, pointNNOutput, shuffledIndices, groundTruthPoints, groundTruthSampleCount, validPointsNum, randStates, scheduledSampling);
+    void cudaMainPassKernelPartA(int numBlocks, int blockSize, APoint* gpuPoints, float4* gpuTemporalFlows, APoint* camOrderedPoints, float4* pointNNTemporalInput, float* pointNNSpatialInput, float4* pointNNOutput, int* shuffledIndices, float4* groundTruthPoints, int groundTruthSampleCount, int validPointsNum, curandState* randStates, float scheduledSampling, bool isTraining, float intensityNoiseStdDev){
+        cuda_tempcc::mainPassKernelPartA<<<numBlocks, blockSize>>>(gpuPoints, gpuTemporalFlows, camOrderedPoints, pointNNTemporalInput, pointNNSpatialInput, pointNNOutput, shuffledIndices, groundTruthPoints, groundTruthSampleCount, validPointsNum, randStates, scheduledSampling, isTraining, intensityNoiseStdDev);
     }
 
     void cudaMainPassKernelPartB(int numBlocks, int blockSize, APoint* gpuPoints, float4* gpuTemporalFlows, APoint* camOrderedPoints, float4* groundTruthPoints, float4* pointNNOutput, int* shuffledIndices, int validPointsNum, curandState* randStates, bool isTraining, float allowedTrainingDivergence, bool applyFlow){
@@ -581,7 +581,7 @@ namespace cuda_tempcc {
         v.z = max(min(v.z, maxV), minV);
     }
 
-    __global__ void copyIntoTraningBuffer(int TrainingPointNum, float4* pointNNTemporalInput, float3* pointNNSpatialInput, float4* pointNNOutput, float4* trainingNNTemporalInput, float3* trainingNNSpatialInput, float4* trainingNNOutput, int* traningShuffledIndices, curandState* randStates, int startOffset, int stride, int validPointsNum){
+    __global__ void copyIntoTraningBuffer(int TrainingPointNum, float4* pointNNTemporalInput, float* pointNNSpatialInput, float4* pointNNOutput, float4* trainingNNTemporalInput, float* trainingNNSpatialInput, float4* trainingNNOutput, int* traningShuffledIndices, curandState* randStates, int startOffset, int stride, int validPointsNum){
         int pointID = blockIdx.x * blockDim.x + threadIdx.x  * stride;
 
         for(int camID = 0; camID < ACTIVE_CAMS; ++camID){
@@ -615,7 +615,7 @@ namespace cuda_tempcc {
      * And, if available, ground truth data is copied into the output array in case
      * of training (so no extra buffers has to be used).
      */
-    __global__ void mainPassKernelPartA(APoint* gpuPoints, float4* temporalFlows, APoint* camOrderedPoints, float4* pointNNTemporalInput, float3* pointNNSpatialInput, float4* pointNNOutput, int* shuffledIndices, float4* groundTruthPoints, int groundTruthSampleCount, int validPointsNum, curandState* randStates, float scheduledSampling){
+    __global__ void mainPassKernelPartA(APoint* gpuPoints, float4* temporalFlows, APoint* camOrderedPoints, float4* pointNNTemporalInput, float* pointNNSpatialInput, float4* pointNNOutput, int* shuffledIndices, float4* groundTruthPoints, int groundTruthSampleCount, int validPointsNum, curandState* randStates, float scheduledSampling, bool isTraining, float intensityNoiseStdDev){
         int threadId = blockIdx.x * blockDim.x + threadIdx.x;
 
         if(threadId < validPointsNum){
@@ -644,11 +644,8 @@ namespace cuda_tempcc {
                         int pX = max(0, min(639, prj.x + int(offset.x * 14)));
                         int pY = max(0, min(575, prj.y + int(offset.y * 14)));
 
-                        // Each spatial sample now stores position, flow and color (in this order)
-                        int baseIndex = spatialStartId + sID * 3;
-                        float3& samplePos   = pointNNSpatialInput[baseIndex];
-                        float3& sampleFlow  = pointNNSpatialInput[baseIndex + 1];
-                        float3& sampleColor = pointNNSpatialInput[baseIndex + 2];
+                        // Each spatial token stores 7 floats: [pos.x, pos.y, pos.z, flow.x, flow.y, flow.z, intensity]
+                        int baseIndex = spatialStartId + sID * 7;
 
                         APoint& camP = camOrderedPoints[pY * 640 + pX + 368640 * camID];
                         float4 relCamPosWS = {camP.position.x - point.position.x, camP.position.y - point.position.y, camP.position.z - point.position.z, 0};
@@ -661,16 +658,37 @@ namespace cuda_tempcc {
                         if(isnan(relCamPosCS.x) || isnan(relCamPosCS.y) || isnan(relCamPosCS.z) || isnan(relCamPosCS.w) ||
                             isnan(relCamFlowCS.x) || isnan(relCamFlowCS.y) || isnan(relCamFlowCS.z) || isnan(relCamFlowCS.w) ||
                             sqrt(relCamPosCS.x*relCamPosCS.x + relCamPosCS.y*relCamPosCS.y + relCamPosCS.z*relCamPosCS.z) > 1){
-                            samplePos   = {1,1,1};
-                            sampleFlow  = {0,0,0};
-                            sampleColor = {0,0,0};
+                            // Invalid sample: set default values
+                            pointNNSpatialInput[baseIndex + 0] = 1.0f;  // pos.x
+                            pointNNSpatialInput[baseIndex + 1] = 1.0f;  // pos.y
+                            pointNNSpatialInput[baseIndex + 2] = 1.0f;  // pos.z
+                            pointNNSpatialInput[baseIndex + 3] = 0.0f;  // flow.x
+                            pointNNSpatialInput[baseIndex + 4] = 0.0f;  // flow.y
+                            pointNNSpatialInput[baseIndex + 5] = 0.0f;  // flow.z
+                            pointNNSpatialInput[baseIndex + 6] = 0.0f;  // intensity
                         } else {
                             clampXYZ(relCamPosCS);
                             clampXYZ(relCamFlowCS);
-                            samplePos   = {1-relCamPosCS.x, 1-relCamPosCS.y, 1-relCamPosCS.z};
-                            sampleFlow  = {relCamFlowCS.x, relCamFlowCS.y, relCamFlowCS.z};
-                            // Normalize color to [0,1]
-                            sampleColor = {camP.color.x / 255.0f, camP.color.y / 255.0f, camP.color.z / 255.0f};
+                            // Write 7D token: position (3D), flow (3D), intensity (1D)
+                            pointNNSpatialInput[baseIndex + 0] = 1.0f - relCamPosCS.x;  // pos.x
+                            pointNNSpatialInput[baseIndex + 1] = 1.0f - relCamPosCS.y;  // pos.y
+                            pointNNSpatialInput[baseIndex + 2] = 1.0f - relCamPosCS.z;  // pos.z
+                            pointNNSpatialInput[baseIndex + 3] = relCamFlowCS.x;        // flow.x
+                            pointNNSpatialInput[baseIndex + 4] = relCamFlowCS.y;        // flow.y
+                            pointNNSpatialInput[baseIndex + 5] = relCamFlowCS.z;        // flow.z
+                            // Convert RGB to intensity (R+G+B)/3 and normalize to [0,1]
+                            float baseIntensity = (camP.color.x + camP.color.y + camP.color.z) / (3.0f * 255.0f);
+
+                            // Add augmentative noise during training
+                            if (isTraining) {
+                                // Generate Gaussian noise with configurable standard deviation
+                                float intensityNoise = curand_normal(&randStates[threadId + sID]) * intensityNoiseStdDev;
+                                baseIntensity += intensityNoise;
+                                // Clamp to valid intensity range [0,1]
+                                baseIntensity = fmaxf(0.0f, fminf(1.0f, baseIntensity));
+                            }
+
+                            pointNNSpatialInput[baseIndex + 6] = baseIntensity;  // intensity
                             meanDist += Vec4Length(relCamPosWS);
                             ++meanDistCount;
                         }

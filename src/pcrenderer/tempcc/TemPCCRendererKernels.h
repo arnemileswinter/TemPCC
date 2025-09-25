@@ -26,9 +26,9 @@ namespace cuda_tempcc {
     void cudaWidenNearestKernel(dim3 numBlocks, dim3 blockSize, float* zResult, float4* gpuPositions, int pcWidth, int pcHeight, int kernelRadius);
     void cudaBorderDistanceKernel(dim3 numBlocks, dim3 blockSize, float* totalResult, float4* gpuPositions, int pcWidth, int pcHeight, int kernelRadius);
 
-    void cudaCopyIntoTraningBuffer(int TrainingPointNum, int numBlocks, int blockSize, float4* pointNNTemporalInput, float3* pointNNSpatialInput, float4* pointNNOutput, float4* trainingNNTemporalInput, float3* trainingNNSpatialInput, float4* trainingNNOutput, int* traningShuffledIndices, curandState* randStates, int startOffset, int stride, int validPointsNum);
+    void cudaCopyIntoTraningBuffer(int TrainingPointNum, int numBlocks, int blockSize, float4* pointNNTemporalInput, float* pointNNSpatialInput, float4* pointNNOutput, float4* trainingNNTemporalInput, float* trainingNNSpatialInput, float4* trainingNNOutput, int* traningShuffledIndices, curandState* randStates, int startOffset, int stride, int validPointsNum);
 
-    void cudaMainPassKernelPartA(int numBlocks, int blockSize, APoint* gpuPoints, float4* gpuTemporalFlows, APoint* camOrderedPoints, float4* pointNNTemporalInput, float3* pointNNSpatialInput, float4* pointNNOutput, int* shuffledIndices, float4* groundTruthPoints, int groundTruthSampleCount, int validPointsNum, curandState* randStates, float scheduledSampling);
+    void cudaMainPassKernelPartA(int numBlocks, int blockSize, APoint* gpuPoints, float4* gpuTemporalFlows, APoint* camOrderedPoints, float4* pointNNTemporalInput, float* pointNNSpatialInput, float4* pointNNOutput, int* shuffledIndices, float4* groundTruthPoints, int groundTruthSampleCount, int validPointsNum, curandState* randStates, float scheduledSampling, bool isTraining, float intensityNoiseStdDev);
     void cudaMainPassKernelPartB(int numBlocks, int blockSize, APoint* gpuPoints, float4* gpuTemporalFlows, APoint* camOrderedPoints, float4* groundTruthPoints, float4* pointNNOutput, int* shuffledIndices, int validPointsNum, curandState* randStates, bool isTraining, float allowedTrainingDivergence, bool applyFlow);
 
     void cudaClearAllPoints(int numBlocks, int blockSize, APoint* gpuPoints, int pointNum);
@@ -67,8 +67,8 @@ namespace cuda_tempcc {
     __global__ void widenNearestKernel(float* zResult, float4* gpuPositions, int pcWidth, int pcHeight, int kernelRadius);
     __global__ void borderDistanceKernel(float* totalResult, float4* gpuPositions, int pcWidth, int pcHeight, int kernelRadius);
 
-    __global__ void copyIntoTraningBuffer(int TrainingPointNum, float4* pointNNTemporalInput, float3* pointNNSpatialInput, float4* pointNNOutput, float4* trainingNNTemporalInput, float3* trainingNNSpatialInput, float4* trainingNNOutput, int* traningShuffledIndices, curandState* randStates, int startOffset, int stride, int validPointsNum);
+    __global__ void copyIntoTraningBuffer(int TrainingPointNum, float4* pointNNTemporalInput, float* pointNNSpatialInput, float4* pointNNOutput, float4* trainingNNTemporalInput, float* trainingNNSpatialInput, float4* trainingNNOutput, int* traningShuffledIndices, curandState* randStates, int startOffset, int stride, int validPointsNum);
 
-    __global__ void mainPassKernelPartA(APoint* gpuPoints, float4* temporalFlows, APoint* camOrderedPoints, float4* pointNNTemporalInput, float3* pointNNSpatialInput, float4* pointNNOutput, int* shuffledIndices, float4* groundTruthPoints, int groundTruthSampleCount, int validPointsNum, curandState* randStates, float scheduledSampling);
+    __global__ void mainPassKernelPartA(APoint* gpuPoints, float4* temporalFlows, APoint* camOrderedPoints, float4* pointNNTemporalInput, float* pointNNSpatialInput, float4* pointNNOutput, int* shuffledIndices, float4* groundTruthPoints, int groundTruthSampleCount, int validPointsNum, curandState* randStates, float scheduledSampling, bool isTraining, float intensityNoiseStdDev);
     __global__ void mainPassKernelPartB(APoint* gpuPoints, float4* temporalFlows, APoint* camOrderedPoints, float4* groundTruthPoints, float4* pointNNOutput, int* shuffledIndices, int validPointsNum, curandState* randStates, bool isTraining, float allowedTrainingDivergence, bool applyFlow);
 }

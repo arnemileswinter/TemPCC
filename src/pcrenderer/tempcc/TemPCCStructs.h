@@ -3,7 +3,10 @@
 #pragma once
 #include <iostream>
 
-#define NN_SPATIAL_INPUT_SIZE 147
+// Spatial input structure: 49 spatial tokens, each with 7 dimensions
+// Per token: [pos.x, pos.y, pos.z, flow.x, flow.y, flow.z, intensity]
+// Total: 49 tokens × 7 dimensions = 343 scalar values
+#define NN_SPATIAL_INPUT_SIZE 343
 #define NN_TEMPORAL_INPUT_SIZE 30
 
 #define PIXELS_PER_CAM 368640

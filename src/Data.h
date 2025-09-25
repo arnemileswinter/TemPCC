@@ -21,5 +21,8 @@ struct Data {
 
     bool TemPCC_UsePDFlow = false;
 
+    // Intensity noise augmentation parameters
+    float TemPCC_IntensityNoiseStdDev = 0.05f;  // Standard deviation for intensity noise (5% of range)
+
     static Data* instance;
 };
