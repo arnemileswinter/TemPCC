@@ -1,6 +1,11 @@
 # Define the minimum CMAKE version required:
 cmake_minimum_required(VERSION 3.5)
 
+# Enable CMP0074 to use <PackageName>_ROOT variables
+if(POLICY CMP0074)
+    cmake_policy(SET CMP0074 NEW)
+endif()
+
 if (DEFINED ENV{VCPKG_ROOT})
     set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
             CACHE STRING "")
@@ -12,7 +17,22 @@ endif ()
 
 option(USE_KINECT "Enable Azure Kinect, HDF5 Stream, etc." ON)
 
-project(TemPCC CUDA CXX)
+# IMPORTANT: Force CUDA 12.1 to match LibTorch 2.2.1+cu121
+# This MUST be set BEFORE project() or enable_language(CUDA)
+if(WIN32)
+    set(CUDAToolkit_ROOT "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.1" CACHE PATH "CUDA Toolkit root directory")
+    set(CMAKE_CUDA_COMPILER "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.1/bin/nvcc.exe" CACHE FILEPATH "CUDA compiler")
+    set(ENV{CUDA_PATH} "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.1")
+else()
+    set(CUDAToolkit_ROOT "/usr/local/cuda-12.1" CACHE PATH "CUDA Toolkit root directory")
+    set(CMAKE_CUDA_COMPILER "/usr/local/cuda-12.1/bin/nvcc" CACHE FILEPATH "CUDA compiler")
+    set(ENV{CUDA_PATH} "/usr/local/cuda-12.1")
+endif()
+message(STATUS "Forcing CUDA 12.1 - CUDAToolkit_ROOT: ${CUDAToolkit_ROOT}")
+message(STATUS "Forcing CUDA 12.1 - CMAKE_CUDA_COMPILER: ${CMAKE_CUDA_COMPILER}")
+
+project(TemPCC CXX)
+enable_language(CUDA)
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
@@ -39,7 +59,7 @@ add_subdirectory(lib/imgui-1.88/)
 add_subdirectory(lib/glad)
 
 find_package(OpenMP)
-find_package(CUDAToolkit 12.1 REQUIRED)
+find_package(CUDAToolkit REQUIRED)
 
 # assumes find_package(CUDAToolkit) was already done
 if(
@@ -226,13 +246,13 @@ if(USE_KINECT)
     if(WIN32)
         # Setze nur die Default-Werte, wenn die Benutzervariablen nicht bereits gesetzt wurden
         if("${K4A_INCLUDE_DIR}" STREQUAL "")
-            set(K4A_INCLUDE_DIR "C:\\Program Files\\Azure Kinect SDK v1.4.2\\sdk\\include" CACHE PATH "Path to directory which contains k4a and k4arecord includes" FORCE)
+            set(K4A_INCLUDE_DIR "C:\\Program Files\\Azure Kinect SDK v1.4.1\\sdk\\include" CACHE PATH "Path to directory which contains k4a and k4arecord includes" FORCE)
         endif()
         if("${K4A_LIB}" STREQUAL "")
-            set(K4A_LIB "C:\\Program Files\\Azure Kinect SDK v1.4.2\\sdk\\windows-desktop\\amd64\\release\\lib\\k4a.lib" CACHE FILEPATH "Path to k4a.lib" FORCE)
+            set(K4A_LIB "C:\\Program Files\\Azure Kinect SDK v1.4.1\\sdk\\windows-desktop\\amd64\\release\\lib\\k4a.lib" CACHE FILEPATH "Path to k4a.lib" FORCE)
         endif()
         if("${K4A_RECORD_LIB}" STREQUAL "")
-            set(K4A_RECORD_LIB "C:\\Program Files\\Azure Kinect SDK v1.4.2\\sdk\\windows-desktop\\amd64\\release\\lib\\k4arecord.lib" CACHE FILEPATH "Path to k4arecord.lib" FORCE)
+            set(K4A_RECORD_LIB "C:\\Program Files\\Azure Kinect SDK v1.4.1\\sdk\\windows-desktop\\amd64\\release\\lib\\k4arecord.lib" CACHE FILEPATH "Path to k4arecord.lib" FORCE)
         endif()
     endif()
 
